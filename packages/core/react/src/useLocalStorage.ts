@@ -39,7 +39,7 @@ export function useLocalStorage<T>(key: string, defaultState: T): [T, Dispatch<S
             const storage = getLocalStorage();
             if (!storage) return;
 
-            if (value === null) {
+            if (value === null || value === undefined) {
                 storage.removeItem(key);
             } else {
                 storage.setItem(key, JSON.stringify(value));
