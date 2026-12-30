@@ -25,10 +25,10 @@ export function useWalletMultiButton({ onSelectWallet }: Config): ButtonState {
     let buttonState: ButtonState['buttonState'];
     if (connecting) {
         buttonState = 'connecting';
-    } else if (connected) {
-        buttonState = 'connected';
     } else if (disconnecting) {
         buttonState = 'disconnecting';
+    } else if (connected) {
+        buttonState = 'connected';
     } else if (wallet) {
         buttonState = 'has-wallet';
     } else {
