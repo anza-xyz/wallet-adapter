@@ -12,7 +12,7 @@ function getLocalStorage(): Storage | null {
 }
 
 export function useLocalStorage<T>(key: string, defaultState: T): [T, Dispatch<SetStateAction<T>>] {
-    const state = useState<T>(() => {
+    function readValue(): T {
         const storage = getLocalStorage();
         if (!storage) return defaultState;
 
@@ -26,15 +26,24 @@ export function useLocalStorage<T>(key: string, defaultState: T): [T, Dispatch<S
         }
 
         return defaultState;
-    });
-    const value = state[0];
+    }
 
-    const isFirstRenderRef = useRef(true);
+    const [loadedKey, setLoadedKey] = useState(key);
+    const [value, setValue] = useState<T>(readValue);
+
+    // Reload before children can render with the previous key's wallet.
+    if (loadedKey !== key) {
+        setLoadedKey(key);
+        setValue(readValue);
+    }
+
+    const previous = useRef({ key, value });
     useEffect(() => {
-        if (isFirstRenderRef.current) {
-            isFirstRenderRef.current = false;
-            return;
-        }
+        // Only persist changes made to the value under the same key.
+        const last = previous.current;
+        previous.current = { key, value };
+        if (last.key !== key || Object.is(last.value, value)) return;
+
         try {
             const storage = getLocalStorage();
             if (!storage) return;
@@ -51,5 +60,5 @@ export function useLocalStorage<T>(key: string, defaultState: T): [T, Dispatch<S
         }
     }, [value, key]);
 
-    return state;
+    return [value, setValue];
 }

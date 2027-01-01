@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { useLocalStorage } from '../useLocalStorage.js';
 
 type TestRefType = {
-    getPersistedValue(): string;
+    getPersistedValue(): string | null;
     persistValue(value: string | null): void;
 };
 
@@ -38,8 +38,11 @@ function configureLocalStorageToFatalOnAccess(): () => void {
     };
 }
 
-const TestComponent = forwardRef(function TestComponentImpl(_props, ref) {
-    const [persistedValue, setPersistedValue] = useLocalStorage<string | null>(STORAGE_KEY, DEFAULT_VALUE);
+const TestComponent = forwardRef<TestRefType, { storageKey?: string }>(function TestComponentImpl(
+    { storageKey = STORAGE_KEY },
+    ref
+) {
+    const [persistedValue, setPersistedValue] = useLocalStorage<string | null>(storageKey, DEFAULT_VALUE);
     useImperativeHandle(
         ref,
         () => ({
@@ -153,6 +156,45 @@ describe('useLocalStorage', () => {
             it('renders with the default value', () => {
                 expect(ref.current?.getPersistedValue()).toBe(DEFAULT_VALUE);
             });
+        });
+    });
+    describe('changing the storage key', () => {
+        function renderKey(storageKey: string) {
+            act(() => {
+                root.render(
+                    <React.StrictMode>
+                        <TestComponent ref={ref} storageKey={storageKey} />
+                    </React.StrictMode>
+                );
+            });
+        }
+        beforeEach(() => {
+            (localStorage.getItem as jest.Mock).mockImplementation((key) => {
+                if (key === 'empty') return null;
+                return JSON.stringify(key === 'first' ? 'Wallet A' : 'Wallet B');
+            });
+        });
+        it('reads each key without copying the previous selection into it', () => {
+            renderKey('first');
+            renderKey('second');
+            expect(ref.current?.getPersistedValue()).toBe('Wallet B');
+            renderKey('empty');
+            expect(ref.current?.getPersistedValue()).toBe(DEFAULT_VALUE);
+            renderKey('first');
+            expect(ref.current?.getPersistedValue()).toBe('Wallet A');
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(localStorage.removeItem).not.toHaveBeenCalled();
+        });
+        it('does not clear the new key after the previous selection was removed', () => {
+            renderKey('first');
+            act(() => ref.current?.persistValue(null));
+            renderKey('second');
+            expect(ref.current?.getPersistedValue()).toBe('Wallet B');
+            expect(localStorage.removeItem).toHaveBeenCalledTimes(1);
+            expect(localStorage.removeItem).toHaveBeenCalledWith('first');
+            act(() => ref.current?.persistValue('Wallet C'));
+            expect(localStorage.setItem).toHaveBeenCalledTimes(1);
+            expect(localStorage.setItem).toHaveBeenCalledWith('second', JSON.stringify('Wallet C'));
         });
     });
     describe('setting the persisted value', () => {
